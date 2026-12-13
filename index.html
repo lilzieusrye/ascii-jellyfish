@@ -1240,7 +1240,7 @@
       let fboW = 1, fboH = 1;
 
       function resize() {
-        const dpr = Math.min(window.devicePixelRatio || 1, 1);
+        const dpr = 0.6;
         const w = Math.max(1, Math.floor(window.innerWidth * dpr));
         const h = Math.max(1, Math.floor(window.innerHeight * dpr));
         if (canvas.width !== w || canvas.height !== h) {
@@ -1286,7 +1286,7 @@
       // ============================================================
       // Render Loop
       // ============================================================
-      const FRAME_INTERVAL_MS = 1000 / 36;
+      const FRAME_INTERVAL_MS = 1000 / 24;
       let lastNow = performance.now();
       let lastRender = 0;
       let fpsFrames = 0;
@@ -1400,7 +1400,7 @@
         gl.viewport(0, 0, canvas.width, canvas.height);
         gl.disable(gl.BLEND);
 
-        const dpr = Math.min(window.devicePixelRatio || 1, 1);
+        const dpr = 0.6;
         const cellW = Math.max(3.5, Math.round(state.cellSize * dpr * 2) / 2);
         const cellH = Math.max(5.0, Math.round(cellW * 1.42 * 2) / 2);
         const pal = PALETTES[state.palette];
