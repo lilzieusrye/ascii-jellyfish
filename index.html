@@ -1,0 +1,1565 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ASCII Jellyfish — Real-Time 3D Procedural Shader</title>
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #000000;
+      color: #d4d8dc;
+      font-family: 'JetBrains Mono', 'Fira Code', 'Cascadia Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
+      user-select: none;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    #canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      cursor: grab;
+    }
+
+    #canvas:active {
+      cursor: grabbing;
+    }
+
+    /* Minimal floating toggle */
+    .hud-toggle {
+      position: fixed;
+      right: 16px;
+      bottom: 16px;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn-ghost {
+      background: rgba(8, 8, 10, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: rgba(255, 255, 255, 0.72);
+      font-family: inherit;
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding: 7px 12px;
+      border-radius: 4px;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      transition: border-color 0.18s ease, color 0.18s ease, background 0.18s ease;
+    }
+
+    .btn-ghost:hover {
+      border-color: rgba(255, 255, 255, 0.38);
+      color: #ffffff;
+      background: rgba(20, 20, 24, 0.88);
+    }
+
+    /* Collapsible terminal controls panel */
+    .panel {
+      position: fixed;
+      right: 16px;
+      bottom: 56px;
+      z-index: 20;
+      width: 274px;
+      background: rgba(6, 6, 8, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 6px;
+      padding: 14px 16px;
+      backdrop-filter: blur(12px);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      transform-origin: bottom right;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    .panel.hidden {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(8px) scale(0.98);
+    }
+
+    .panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: rgba(255, 255, 255, 0.88);
+      padding-bottom: 8px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .fps-badge {
+      font-size: 10px;
+      color: rgba(255, 255, 255, 0.45);
+      letter-spacing: 0.04em;
+    }
+
+    .control-row {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .control-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      color: rgba(255, 255, 255, 0.58);
+    }
+
+    .control-label span:last-child {
+      color: rgba(255, 255, 255, 0.88);
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 3px;
+      background: rgba(255, 255, 255, 0.16);
+      border-radius: 2px;
+      outline: none;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 11px;
+      height: 11px;
+      border-radius: 2px;
+      background: #ffffff;
+      cursor: pointer;
+    }
+
+    .chip-group {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 5px;
+    }
+
+    .chip {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      color: rgba(255, 255, 255, 0.65);
+      font-family: inherit;
+      font-size: 10px;
+      letter-spacing: 0.05em;
+      padding: 5px 6px;
+      border-radius: 3px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .chip:hover {
+      border-color: rgba(255, 255, 255, 0.3);
+      color: #ffffff;
+    }
+
+    .chip.active {
+      background: rgba(255, 255, 255, 0.16);
+      border-color: rgba(255, 255, 255, 0.52);
+      color: #ffffff;
+    }
+
+    .panel-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      padding-top: 4px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .hint {
+      font-size: 9.5px;
+      color: rgba(255, 255, 255, 0.35);
+      line-height: 1.45;
+      text-align: center;
+    }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 22px;
+      transform: translateX(-50%) translateY(12px);
+      background: rgba(20, 20, 24, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      color: #ffffff;
+      font-size: 11px;
+      letter-spacing: 0.06em;
+      padding: 7px 14px;
+      border-radius: 4px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      z-index: 30;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .fallback-msg {
+      position: fixed;
+      inset: 0;
+      display: none;
+      place-items: center;
+      background: #000;
+      color: #ccc;
+      padding: 24px;
+      text-align: center;
+      font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="canvas"></canvas>
+
+  <div class="panel hidden" id="panel">
+    <div class="panel-header">
+      <span>ASCII Jellyfish</span>
+      <span class="fps-badge" id="fpsBadge">60 FPS</span>
+    </div>
+
+    <div class="control-row">
+      <div class="control-label">
+        <span>Cell Size</span>
+        <span id="cellVal">4.5 px</span>
+      </div>
+      <input type="range" id="cellSize" min="3.5" max="12" step="0.5" value="4.5" />
+    </div>
+
+    <div class="control-row">
+      <div class="control-label">
+        <span>Swim Speed</span>
+        <span id="speedVal">1.0x</span>
+      </div>
+      <input type="range" id="speed" min="0.2" max="2.4" step="0.1" value="1.0" />
+    </div>
+
+    <div class="control-row">
+      <div class="control-label">
+        <span>Exposure</span>
+        <span id="expVal">1.20</span>
+      </div>
+      <input type="range" id="exposure" min="0.6" max="2.0" step="0.05" value="1.20" />
+    </div>
+
+    <div class="control-row">
+      <div class="control-label"><span>Charset</span></div>
+      <div class="chip-group" id="charsetGroup">
+        <button class="chip active" data-charset="clean">Fine ASCII</button>
+        <button class="chip" data-charset="classic">Full ASCII</button>
+        <button class="chip" data-charset="dots">Matrix Dots</button>
+        <button class="chip" data-charset="blocks">Blocks</button>
+      </div>
+    </div>
+
+    <div class="control-row">
+      <div class="control-label"><span>Palette</span></div>
+      <div class="chip-group" id="paletteGroup">
+        <button class="chip active" data-palette="mono">Mono Abyss</button>
+        <button class="chip" data-palette="cyan">Biolum Cyan</button>
+        <button class="chip" data-palette="violet">Deep Violet</button>
+        <button class="chip" data-palette="phosphor">Phosphor</button>
+      </div>
+    </div>
+
+    <div class="panel-actions">
+      <button class="btn-ghost" id="btnReset">Reset View</button>
+      <button class="btn-ghost" id="btnCopy">Copy Text</button>
+    </div>
+
+    <div class="hint">Drag to orbit 3D · Scroll zoom · Space pause</div>
+  </div>
+
+  <div class="hud-toggle">
+    <button class="btn-ghost" id="btnPause">Pause</button>
+    <button class="btn-ghost" id="btnToggle">Controls [H]</button>
+  </div>
+
+  <div class="toast" id="toast">Copied ASCII frame to clipboard</div>
+  <div class="fallback-msg" id="fallback">WebGL2 is required to render the procedural ASCII jellyfish.</div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      const canvas = document.getElementById('canvas');
+      const gl = canvas.getContext('webgl2', {
+        alpha: false,
+        antialias: false,
+        powerPreference: 'high-performance',
+        preserveDrawingBuffer: true
+      });
+
+      if (!gl) {
+        document.getElementById('fallback').style.display = 'grid';
+        return;
+      }
+
+      // ============================================================
+      // Configuration & State
+      // ============================================================
+      // Each charset is automatically sorted by actual measured pixel ink density!
+      const CHARSETS = {
+        clean:   " .,:;-~=+*oO0#%@",
+        classic: " .'`^,:;!i><~+_-?1)(|/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$",
+        dots:    " .·:°oO0●@",
+        blocks:  " ·░▒▓█"
+      };
+
+      const PALETTES = {
+        mono:     { fg: [0.95, 0.96, 0.98], dim: [0.30, 0.31, 0.34], bg: [0.0, 0.0, 0.0] },
+        cyan:     { fg: [0.78, 0.98, 1.00], dim: [0.10, 0.42, 0.62], bg: [0.0, 0.015, 0.03] },
+        violet:   { fg: [0.92, 0.80, 1.00], dim: [0.35, 0.16, 0.62], bg: [0.015, 0.0, 0.03] },
+        phosphor: { fg: [0.68, 1.00, 0.76], dim: [0.10, 0.45, 0.22], bg: [0.0, 0.015, 0.005] }
+      };
+
+      const state = {
+        cellSize: 4.5,
+        speed: 1.0,
+        exposure: 1.20,
+        charset: 'clean',
+        palette: 'mono',
+        paused: false,
+        time: 2.1,
+        // Camera spherical orbit
+        yaw: 0.05,
+        pitch: -0.04,
+        zoom: 1.0,
+        targetYaw: 0.05,
+        targetPitch: -0.04,
+        targetZoom: 1.0,
+        isDragging: false,
+        lastX: 0,
+        lastY: 0
+      };
+
+      // ============================================================
+      // GL Helpers
+      // ============================================================
+      function compileShader(type, source) {
+        const shader = gl.createShader(type);
+        gl.shaderSource(shader, source);
+        gl.compileShader(shader);
+        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+          const info = gl.getShaderInfoLog(shader);
+          console.error('Shader compile error:', info, '\n', source);
+          throw new Error(info);
+        }
+        return shader;
+      }
+
+      function createProgram(vsSource, fsSource) {
+        const program = gl.createProgram();
+        gl.attachShader(program, compileShader(gl.VERTEX_SHADER, vsSource));
+        gl.attachShader(program, compileShader(gl.FRAGMENT_SHADER, fsSource));
+        gl.linkProgram(program);
+        if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+          const info = gl.getProgramInfoLog(program);
+          console.error('Program link error:', info);
+          throw new Error(info);
+        }
+        return program;
+      }
+
+      // ============================================================
+      // Matrix Math
+      // ============================================================
+      function mat4Perspective(fovRad, aspect, near, far) {
+        const f = 1.0 / Math.tan(fovRad * 0.5);
+        const nf = 1.0 / (near - far);
+        return new Float32Array([
+          f / aspect, 0, 0, 0,
+          0, f, 0, 0,
+          0, 0, (far + near) * nf, -1,
+          0, 0, (2 * far * near) * nf, 0
+        ]);
+      }
+
+      function mat4LookAt(eye, target, up) {
+        let zx = eye[0] - target[0], zy = eye[1] - target[1], zz = eye[2] - target[2];
+        let len = Math.hypot(zx, zy, zz) || 1;
+        zx /= len; zy /= len; zz /= len;
+
+        let xx = up[1] * zz - up[2] * zy;
+        let xy = up[2] * zx - up[0] * zz;
+        let xz = up[0] * zy - up[1] * zx;
+        len = Math.hypot(xx, xy, xz) || 1;
+        xx /= len; xy /= len; xz /= len;
+
+        const yx = zy * xz - zz * xy;
+        const yy = zz * xx - zx * xz;
+        const yz = zx * xy - zy * xx;
+
+        return new Float32Array([
+          xx, yx, zx, 0,
+          xy, yy, zy, 0,
+          xz, yz, zz, 0,
+          -(xx * eye[0] + xy * eye[1] + xz * eye[2]),
+          -(yx * eye[0] + yy * eye[1] + yz * eye[2]),
+          -(zx * eye[0] + zy * eye[1] + zz * eye[2]),
+          1
+        ]);
+      }
+
+      // ============================================================
+      // Shared GLSL Noise & Jellyfish Kinematics
+      // ============================================================
+      const GLSL_COMMON = /* glsl */`
+        float hash31(vec3 p) {
+          p = fract(p * 0.1031);
+          p += dot(p, p.yzx + 33.33);
+          return fract((p.x + p.y) * p.z);
+        }
+
+        float noise3(vec3 p) {
+          vec3 i = floor(p);
+          vec3 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          float n000 = hash31(i + vec3(0, 0, 0));
+          float n100 = hash31(i + vec3(1, 0, 0));
+          float n010 = hash31(i + vec3(0, 1, 0));
+          float n110 = hash31(i + vec3(1, 1, 0));
+          float n001 = hash31(i + vec3(0, 0, 1));
+          float n101 = hash31(i + vec3(1, 0, 1));
+          float n011 = hash31(i + vec3(0, 1, 1));
+          float n111 = hash31(i + vec3(1, 1, 1));
+          float nx00 = mix(n000, n100, f.x);
+          float nx10 = mix(n010, n110, f.x);
+          float nx01 = mix(n001, n101, f.x);
+          float nx11 = mix(n011, n111, f.x);
+          float nxy0 = mix(nx00, nx10, f.y);
+          float nxy1 = mix(nx01, nx11, f.y);
+          return mix(nxy0, nxy1, f.z);
+        }
+
+        float fbm3(vec3 p) {
+          float v = 0.0;
+          float a = 0.5;
+          for (int i = 0; i < 4; i++) {
+            v += a * noise3(p);
+            p = p * 2.04 + vec3(13.1, 7.7, 5.3);
+            a *= 0.5;
+          }
+          return v;
+        }
+
+        // Bell root sits cleanly on the right side of the frame (never drifts off-screen)
+        vec3 jellyfishRoot(float t) {
+          float surge = sin(t * 1.4 - 0.7) * 0.14 + sin(t * 2.8 - 1.3) * 0.03;
+          float bobY  = sin(t * 0.62) * 0.09 - 0.18;
+          float bobZ  = cos(t * 0.44) * 0.05;
+          return vec3(1.82 + surge, bobY, bobZ);
+        }
+
+        // Slight downward-right swim angle matching the reference sea nettle
+        mat3 jellyfishBasis(float t) {
+          float pitch = -0.22 + sin(t * 0.62 + 0.5) * 0.06;
+          float yaw   = sin(t * 0.38) * 0.04;
+          float cp = cos(pitch), sp = sin(pitch);
+          float cy = cos(yaw),   sy = sin(yaw);
+          mat3 rotZ = mat3(
+             cp, sp, 0.0,
+            -sp, cp, 0.0,
+            0.0, 0.0, 1.0
+          );
+          mat3 rotY = mat3(
+             cy, 0.0, sy,
+            0.0, 1.0, 0.0,
+            -sy, 0.0, cy
+          );
+          return rotY * rotZ;
+        }
+
+        // Parametric Sea-Nettle Bell Dome (u=0 apex, u=1 margin rim)
+        vec3 bellSurface(float u, float theta, float t) {
+          float pulsePhase = t * 1.4 - u * 1.6;
+          float p = sin(pulsePhase) + 0.28 * sin(2.0 * pulsePhase - 0.55);
+
+          // Wide umbrella dome curling softly at margin
+          float domeAngle = u * 1.76;
+          float rBase = pow(sin(min(domeAngle, 1.5708)), 0.76) * 1.24;
+          if (domeAngle > 1.5708) {
+            rBase *= 1.0 - 0.10 * (domeAngle - 1.5708) / 0.19;
+          }
+
+          // 16 marginal lappets (scalloped rim lobes)
+          float lappets = 1.0 + 0.038 * smoothstep(0.58, 1.0, u) * cos(theta * 16.0);
+          float r = rBase * lappets * (1.0 + 0.20 * pow(u, 1.35) * p);
+
+          float axial = cos(domeAngle) * 0.86;
+          axial = axial * (1.0 - 0.13 * p) + 0.15 * pow(u, 2.0) * cos(pulsePhase);
+          axial += 0.03 * smoothstep(0.75, 1.0, u) * sin(theta * 16.0 + t * 0.4);
+
+          return vec3(axial, r * sin(theta), r * cos(theta));
+        }
+      `;
+
+      // ============================================================
+      // Program 1: 3D Translucent Bell (Exumbrella + Inner Core)
+      // ============================================================
+      const bellVS = `#version 300 es
+        precision highp float;
+        layout(location = 0) in vec2 aUv;
+
+        uniform mat4 uProj;
+        uniform mat4 uView;
+        uniform float uTime;
+        uniform float uLayer;
+
+        out vec3 vWorldPos;
+        out vec3 vNormal;
+        out vec2 vUv;
+        out float vLayer;
+
+        ${GLSL_COMMON}
+
+        void main() {
+          float u = aUv.x;
+          float theta = aUv.y * 6.2831853;
+
+          vec3 root = jellyfishRoot(uTime);
+          mat3 basis = jellyfishBasis(uTime);
+
+          vec3 pLocal;
+          vec3 pu, pv;
+          float epsU = 0.006;
+          float epsT = 0.012;
+
+          if (uLayer < 0.5) {
+            pLocal = bellSurface(u, theta, uTime);
+            pu = bellSurface(min(1.0, u + epsU), theta, uTime) - bellSurface(max(0.0, u - epsU), theta, uTime);
+            pv = bellSurface(u, theta + epsT, uTime) - bellSurface(u, theta - epsT, uTime);
+          } else {
+            // Inner subumbrella & fluted collar shadow structure
+            pLocal = bellSurface(u, theta, uTime) * vec3(0.78, 0.82, 0.82) + vec3(-0.06, 0.0, 0.0);
+            pLocal.y += 0.05 * sin(theta * 4.0 + u * 5.0) * u;
+            pLocal.z += 0.05 * cos(theta * 4.0 + u * 5.0) * u;
+            pu = bellSurface(min(1.0, u + epsU), theta, uTime) - bellSurface(max(0.0, u - epsU), theta, uTime);
+            pv = bellSurface(u, theta + epsT, uTime) - bellSurface(u, theta - epsT, uTime);
+          }
+
+          vec3 nLocal = normalize(cross(pv, pu));
+          vWorldPos = root + basis * pLocal;
+          vNormal = normalize(basis * nLocal);
+          vUv = aUv;
+          vLayer = uLayer;
+
+          gl_Position = uProj * uView * vec4(vWorldPos, 1.0);
+        }
+      `;
+
+      const bellFS = `#version 300 es
+        precision highp float;
+        in vec3 vWorldPos;
+        in vec3 vNormal;
+        in vec2 vUv;
+        in float vLayer;
+
+        uniform vec3 uCamPos;
+        uniform float uTime;
+
+        out vec4 fragColor;
+
+        ${GLSL_COMMON}
+
+        void main() {
+          vec3 N = normalize(vNormal);
+          if (!gl_FrontFacing) N = -N;
+          vec3 V = normalize(uCamPos - vWorldPos);
+          float ndotv = clamp(abs(dot(N, V)), 0.0, 1.0);
+
+          float u = vUv.x;
+          float theta = vUv.y * 6.2831853;
+
+          vec3 surfCoord = vec3(u * 4.8, cos(theta) * 2.4 * (0.25 + u), sin(theta) * 2.4 * (0.25 + u));
+          float n1 = fbm3(surfCoord * 1.65);
+          float n2 = fbm3(surfCoord * 3.8 + vec3(2.4, 5.1, 1.7));
+
+          if (vLayer < 0.5) {
+            // Sharp Fresnel outer silhouette arc of the bell cap
+            float fresnel = pow(1.0 - ndotv, 2.2);
+
+            // 16 radial canals along dome
+            float ribs = pow(0.5 + 0.5 * cos(theta * 16.0), 3.5);
+
+            // High-contrast mottled sea-nettle spots on dome (dark pockets + bright veins)
+            float spotField = fbm3(surfCoord * 3.1);
+            float spots = smoothstep(0.38, 0.64, spotField);
+            float domeTex = mix(0.10, 0.92, spots);
+
+            // Iconic bright thick fluted rim / margin band along the bell opening!
+            float marginBand = smoothstep(0.70, 0.90, u) * (1.0 - 0.18 * smoothstep(0.96, 1.0, u));
+            float marginTexture = 0.45 + 0.55 * smoothstep(0.28, 0.72, n2);
+            float marginGlow = marginBand * marginTexture * (0.78 + 0.42 * ribs);
+
+            // Crisp apex-to-margin outer contour
+            float rimEdge = pow(1.0 - ndotv, 4.5) * 0.62;
+
+            float faceWeight = gl_FrontFacing ? 1.0 : 0.36;
+
+            float intensity =
+              marginGlow * 1.12 +
+              fresnel * 0.78 * (0.45 + 0.55 * domeTex) +
+              ribs * 0.34 * smoothstep(0.10, 0.85, u) * domeTex +
+              domeTex * 0.28 * (0.45 + 0.55 * n2) +
+              rimEdge;
+
+            // Keep slight center hollow for depth while preserving mottled dome markings
+            float hollow = 1.0 - 0.28 * smoothstep(0.15, 0.68, u) * (1.0 - smoothstep(0.68, 0.84, u)) * ndotv;
+            intensity *= hollow * faceWeight;
+
+            fragColor = vec4(vec3(clamp(intensity, 0.0, 1.0)), 1.0);
+          } else {
+            // Subtle inner folded organs right behind the margin
+            float fresnel = pow(1.0 - ndotv, 1.8);
+            float fold = pow(0.5 + 0.5 * sin(theta * 4.0 + u * 6.0 + n1 * 3.0), 2.5);
+            float intensity = (0.08 + 0.28 * fresnel) * fold * smoothstep(0.25, 0.85, u) * (1.0 - smoothstep(0.86, 1.0, u));
+            fragColor = vec4(vec3(clamp(intensity * 0.55, 0.0, 1.0)), 1.0);
+          }
+        }
+      `;
+
+      // ============================================================
+      // Program 2: 4 High-Contrast Frothy Ruffled Oral Arms
+      // ============================================================
+      const oralVS = `#version 300 es
+        precision highp float;
+        layout(location = 0) in vec2 aUv;
+        layout(location = 1) in float aArmId;
+
+        uniform mat4 uProj;
+        uniform mat4 uView;
+        uniform float uTime;
+
+        out vec3 vWorldPos;
+        out vec3 vNormal;
+        out vec2 vUv;
+        out float vArmId;
+
+        ${GLSL_COMMON}
+
+        vec3 armPoint(float s, float w, float armId, float t) {
+          float angle0 = armId * 1.5707963 + 0.4;
+          float phase = armId * 1.51;
+
+          // Stretch from inside bell opening all the way left
+          float x = -0.05 - s * 4.85;
+
+          // Traveling wave driven by bell pulse
+          float travel = s * 4.4 - t * 1.4;
+          float amp = 0.04 + 0.22 * pow(s, 1.2);
+
+          // Cohesive upward-arching plume in center (leaves crisp black space above & below for sweeping tentacles!)
+          float archY = sin(min(s * 3.1, 3.14159)) * 0.30 - s * 0.20;
+          float y = sin(angle0) * (0.18 + 0.14 * s) + archY
+                  + sin(travel + phase) * amp
+                  + cos(s * 8.5 - t * 2.0 + phase * 1.3) * 0.055 * s;
+          float z = cos(angle0) * (0.18 + 0.20 * s)
+                  + cos(travel * 0.85 + phase + 0.8) * (amp * 0.7);
+
+          // Lush, compact ruffled curtain width (concentrated in s=[0.04..0.62], wispy tail beyond)
+          float widthEnv = smoothstep(0.0, 0.08, s) * (1.0 - 0.55 * smoothstep(0.40, 1.0, s));
+          float halfW = (0.36 + 0.10 * sin(armId * 2.7)) * widthEnv;
+
+          float twist = angle0 + s * 5.2 + sin(t * 0.5 + armId) * 0.35;
+          vec3 side = vec3(0.0, cos(twist), sin(twist));
+          vec3 perp = vec3(0.0, -sin(twist), cos(twist));
+
+          // Deep multi-octave pleated ruffles at edges
+          float edgeFactor = w * w;
+          float r1 = sin(s * 36.0 - t * 2.1 + armId * 2.3 + w * 2.6);
+          float r2 = sin(s * 74.0 - t * 3.4 + armId * 4.9 - w * 3.3);
+          float r3 = sin(s * 132.0 - t * 4.6 + armId * 1.7 + w * 4.2);
+
+          float dispPerp = (0.19 * r1 + 0.095 * r2 + 0.048 * r3) * widthEnv * (0.22 + 0.78 * edgeFactor);
+          float dispAx   = (0.075 * cos(s * 36.0 - t * 2.1 + armId * 2.3)) * widthEnv * edgeFactor;
+
+          vec3 pos = vec3(x + dispAx, y, z)
+                   + side * (w * halfW)
+                   + perp * dispPerp;
+
+          float bellPulse = sin(t * 1.4 - 1.5);
+          pos.yz *= 1.0 + 0.12 * bellPulse * (1.0 - smoothstep(0.0, 0.22, s));
+
+          return pos;
+        }
+
+        void main() {
+          float s = aUv.x;
+          float w = aUv.y;
+
+          vec3 root = jellyfishRoot(uTime);
+          mat3 basis = jellyfishBasis(uTime);
+
+          vec3 pL = armPoint(s, w, aArmId, uTime);
+          vec3 ps = armPoint(min(1.0, s + 0.008), w, aArmId, uTime) - armPoint(max(0.0, s - 0.008), w, aArmId, uTime);
+          vec3 pw = armPoint(s, min(1.0, w + 0.06), aArmId, uTime) - armPoint(s, max(-1.0, w - 0.06), aArmId, uTime);
+          vec3 nL = normalize(cross(ps, pw) + vec3(0.0, 0.0, 0.0001));
+
+          vWorldPos = root + basis * pL;
+          vNormal = normalize(basis * nL);
+          vUv = aUv;
+          vArmId = aArmId;
+
+          gl_Position = uProj * uView * vec4(vWorldPos, 1.0);
+        }
+      `;
+
+      const oralFS = `#version 300 es
+        precision highp float;
+        in vec3 vWorldPos;
+        in vec3 vNormal;
+        in vec2 vUv;
+        in float vArmId;
+
+        uniform vec3 uCamPos;
+        uniform float uTime;
+
+        out vec4 fragColor;
+
+        ${GLSL_COMMON}
+
+        void main() {
+          float s = vUv.x;
+          float w = vUv.y;
+          float absW = abs(w);
+
+          vec3 N = normalize(vNormal);
+          if (!gl_FrontFacing) N = -N;
+          vec3 V = normalize(uCamPos - vWorldPos);
+          float ndotv = clamp(abs(dot(N, V)), 0.0, 1.0);
+
+          // High-contrast frothy lace clouds (deep black pockets + bright ruffled crests like reference!)
+          vec3 nc = vec3(s * 18.0 - uTime * 0.16, w * 4.8, vArmId * 4.1);
+          float lace1 = fbm3(nc);
+          float lace2 = fbm3(nc * 2.6 + vec3(5.2, 2.1, 3.7));
+          float lace = lace1 * 0.62 + lace2 * 0.38;
+
+          // Sharp organic lacy breakup (creates those crisp cloudy frill silhouettes!)
+          float cloudMask = smoothstep(0.32, 0.68, lace + (absW - 0.25) * 0.16);
+          float edgeCrest = smoothstep(0.42, 0.94, absW) * smoothstep(0.28, 0.65, lace2);
+          float foldRim = pow(1.0 - ndotv, 1.25);
+
+          float headFade = smoothstep(0.0, 0.05, s);
+          // Dissolve smoothly into wispy speckles on the far left (just like frame_001.png!)
+          float tailFade = 1.0 - smoothstep(0.36, 0.96, s + (lace1 - 0.5) * 0.42);
+
+          float intensity = (0.16 + 0.86 * edgeCrest + 0.58 * foldRim)
+                          * cloudMask
+                          * (0.50 + 0.50 * lace2)
+                          * headFade * tailFade;
+
+          // Feathery outer frill edge
+          intensity *= 1.0 - smoothstep(0.84, 1.0, absW + (0.5 - lace2) * 0.25);
+
+          // Brightest right behind the bell (s in [0.05..0.45]), misty far left
+          intensity *= mix(1.42, 0.42, pow(s, 0.82));
+
+          fragColor = vec4(vec3(clamp(intensity * 0.98, 0.0, 1.0)), 1.0);
+        }
+      `;
+
+      // ============================================================
+      // Program 3: 16 Crisp Sweeping Marginal Tentacles
+      // ============================================================
+      const tentacleVS = `#version 300 es
+        precision highp float;
+        layout(location = 0) in vec2 aUv;
+        layout(location = 1) in vec3 aMeta; // x = theta, y = lengthScale, z = seed
+
+        uniform mat4 uProj;
+        uniform mat4 uView;
+        uniform vec3 uCamPos;
+        uniform float uTime;
+
+        out vec2 vUv;
+        out float vSeed;
+
+        ${GLSL_COMMON}
+
+        vec3 tentaclePos(float s, float theta, float lenScale, float seed, float t) {
+          vec3 rimPos = bellSurface(0.95, theta, t);
+
+          float len = 5.45 * lenScale;
+          float x = rimPos.x - s * len;
+
+          float travel = s * 3.8 - t * 1.4;
+          float rimWave = sin(t * 1.4 - 1.5);
+
+          // Iconic wide sweeping upper & lower parabolic arcs framing the ruffled oral arms!
+          float sinT = sin(theta);
+          float archY = sin(min(s * 2.85, 3.14159)) * (0.38 + 0.18 * sinT) - s * 0.18;
+
+          // Keep tentacles flared outward cleanly away from central oral arms so black negative space shines through!
+          float radialEnv = mix(1.02, 0.82 + 0.24 * sin(s * 2.8 + seed * 5.0), smoothstep(0.0, 0.72, s));
+
+          float swayAmp = 0.03 + 0.26 * pow(s, 1.35);
+          float swayY = sin(travel + seed * 6.28) * swayAmp
+                      + cos(s * 6.8 - t * 1.8 + seed * 10.0) * 0.055 * s;
+          float swayZ = cos(travel * 0.88 + seed * 4.5) * swayAmp * 0.75;
+
+          float y = rimPos.y * radialEnv + archY + swayY + 0.07 * rimWave * sinT * (1.0 - s);
+          float z = rimPos.z * radialEnv + swayZ;
+
+          return vec3(x, y, z);
+        }
+
+        void main() {
+          float s = aUv.x;
+          float side = aUv.y;
+          float theta = aMeta.x;
+          float lenScale = aMeta.y;
+          float seed = aMeta.z;
+
+          vec3 root = jellyfishRoot(uTime);
+          mat3 basis = jellyfishBasis(uTime);
+
+          vec3 p0 = root + basis * tentaclePos(s, theta, lenScale, seed, uTime);
+          vec3 p1 = root + basis * tentaclePos(min(1.0, s + 0.01), theta, lenScale, seed, uTime);
+
+          vec3 tangent = normalize(p1 - p0);
+          vec3 toCam = normalize(uCamPos - p0);
+          vec3 right = normalize(cross(tangent, toCam) + vec3(0.0, 0.001, 0.0));
+
+          float width = mix(0.020, 0.009, s) * (0.85 + 0.3 * seed);
+          vec3 worldPos = p0 + right * (side * width);
+
+          vUv = aUv;
+          vSeed = seed;
+          gl_Position = uProj * uView * vec4(worldPos, 1.0);
+        }
+      `;
+
+      const tentacleFS = `#version 300 es
+        precision highp float;
+        in vec2 vUv;
+        in float vSeed;
+
+        uniform float uTime;
+        out vec4 fragColor;
+
+        void main() {
+          float s = vUv.x;
+          float across = abs(vUv.y);
+
+          float core = pow(max(0.0, 1.0 - across), 1.05);
+          float beads = 0.76 + 0.24 * sin(s * 88.0 - uTime * 1.8 + vSeed * 25.0);
+          float fade = smoothstep(0.0, 0.025, s) * (1.0 - smoothstep(0.65, 1.0, s));
+
+          float intensity = core * beads * fade * mix(0.76, 0.38, s);
+          fragColor = vec4(vec3(clamp(intensity, 0.0, 1.0)), 1.0);
+        }
+      `;
+
+      // ============================================================
+      // Program 4: Floating Ambient Bokeh Rings & Micro Plankton
+      // ============================================================
+      const bubbleVS = `#version 300 es
+        precision highp float;
+        layout(location = 0) in vec4 aSeed;
+
+        uniform mat4 uProj;
+        uniform mat4 uView;
+        uniform float uTime;
+        uniform float uFboHeight;
+
+        out float vKind;
+        out float vAlpha;
+
+        void main() {
+          float speed = 0.20 + 0.22 * fract(aSeed.w * 7.31);
+          float x = mod(aSeed.x - uTime * speed + 4.8, 8.6) - 4.8;
+          float y = aSeed.y + sin(uTime * 0.65 + aSeed.w * 19.0) * 0.14;
+          float z = aSeed.z + cos(uTime * 0.45 + aSeed.w * 13.0) * 0.12;
+
+          vec4 viewPos = uView * vec4(x, y, z, 1.0);
+          gl_Position = uProj * viewPos;
+
+          float depth = max(1.8, -viewPos.z);
+          float baseSize = mix(18.0, 68.0, pow(fract(aSeed.w * 3.17), 1.8));
+          gl_PointSize = clamp((baseSize / depth) * (uFboHeight / 720.0), 6.0, 72.0);
+
+          vKind = fract(aSeed.w * 11.7);
+          float edgeFade = smoothstep(-4.8, -3.6, x) * (1.0 - smoothstep(2.4, 3.8, x));
+          float bandFade = 1.0 - smoothstep(1.6, 2.8, abs(y));
+          vAlpha = edgeFade * bandFade * (0.46 + 0.54 * fract(aSeed.w * 5.9));
+        }
+      `;
+
+      const bubbleFS = `#version 300 es
+        precision highp float;
+        in float vKind;
+        in float vAlpha;
+
+        out vec4 fragColor;
+
+        void main() {
+          vec2 p = gl_PointCoord * 2.0 - 1.0;
+          float r = length(p);
+          if (r > 1.0) discard;
+
+          float val;
+          if (vKind > 0.28) {
+            // Crisp hollow bokeh circle (renders as delicate circular ASCII rings like reference!)
+            float ring = exp(-pow((r - 0.70) * 4.8, 2.0));
+            float inner = smoothstep(0.68, 0.0, r) * 0.12;
+            float spec = exp(-length(p - vec2(0.36, -0.36)) * 4.8) * 0.58;
+            val = (ring * 1.05 + inner + spec) * smoothstep(1.0, 0.86, r);
+          } else {
+            val = pow(max(0.0, 1.0 - r), 1.8) * 0.9;
+          }
+
+          fragColor = vec4(vec3(clamp(val * vAlpha, 0.0, 1.0)), 1.0);
+        }
+      `;
+
+      // ============================================================
+      // Program 5: High-Density Crisp ASCII Post-Processing Shader
+      // ============================================================
+      const asciiVS = `#version 300 es
+        precision highp float;
+        const vec2 VERTS[3] = vec2[3](
+          vec2(-1.0, -1.0),
+          vec2( 3.0, -1.0),
+          vec2(-1.0,  3.0)
+        );
+        void main() {
+          gl_Position = vec4(VERTS[gl_VertexID], 0.0, 1.0);
+        }
+      `;
+
+      const asciiFS = `#version 300 es
+        precision highp float;
+
+        uniform sampler2D uScene;
+        uniform sampler2D uAtlas;
+        uniform vec2 uResolution;
+        uniform vec2 uCellSize;
+        uniform float uCharCount;
+        uniform float uExposure;
+        uniform vec3 uColorFg;
+        uniform vec3 uColorDim;
+        uniform vec3 uColorBg;
+
+        out vec4 fragColor;
+
+        void main() {
+          vec2 frag = gl_FragCoord.xy;
+          vec2 cellIndex = floor(frag / uCellSize);
+          vec2 localUV = fract(frag / uCellSize);
+
+          vec2 cellCenter = (cellIndex + 0.5) * uCellSize;
+          vec2 d = uCellSize * 0.26;
+
+          float l0 = texture(uScene, (cellCenter + vec2(-d.x, -d.y)) / uResolution).r;
+          float l1 = texture(uScene, (cellCenter + vec2( d.x, -d.y)) / uResolution).r;
+          float l2 = texture(uScene, (cellCenter + vec2(-d.x,  d.y)) / uResolution).r;
+          float l3 = texture(uScene, (cellCenter + vec2( d.x,  d.y)) / uResolution).r;
+
+          float avgL = 0.25 * (l0 + l1 + l2 + l3);
+          float maxL = max(max(l0, l1), max(l2, l3));
+          float lum = mix(avgL, maxL, 0.42);
+
+          // Crisp pure-black floor & high-contrast filmic curve
+          lum = max(0.0, lum - 0.024) / 0.976;
+          lum = clamp(pow(lum, 0.88) * uExposure, 0.0, 1.0);
+
+          float charIdx = floor(lum * (uCharCount - 1.0) + 0.001);
+          charIdx = clamp(charIdx, 0.0, uCharCount - 1.0);
+
+          vec2 atlasUV = vec2(
+            (charIdx + localUV.x) / uCharCount,
+            1.0 - localUV.y
+          );
+          float glyph = texture(uAtlas, atlasUV).r;
+
+          vec3 tone = mix(uColorDim, uColorFg, smoothstep(0.05, 0.80, lum));
+          float brightness = mix(0.22, 1.0, pow(lum, 0.68)) * step(0.025, lum);
+
+          vec3 finalColor = mix(uColorBg, tone * brightness, glyph * smoothstep(0.015, 0.065, lum));
+          fragColor = vec4(finalColor, 1.0);
+        }
+      `;
+
+      // ============================================================
+      // Compile Programs
+      // ============================================================
+      const progBell     = createProgram(bellVS, bellFS);
+      const progOral     = createProgram(oralVS, oralFS);
+      const progTentacle = createProgram(tentacleVS, tentacleFS);
+      const progBubble   = createProgram(bubbleVS, bubbleFS);
+      const progAscii    = createProgram(asciiVS, asciiFS);
+
+      // ============================================================
+      // Build 3D Geometry Buffers
+      // ============================================================
+      function buildBellGeometry(segU = 68, segV = 96) {
+        const verts = [];
+        const indices = [];
+        for (let iu = 0; iu <= segU; iu++) {
+          const u = iu / segU;
+          for (let iv = 0; iv <= segV; iv++) {
+            verts.push(u, iv / segV);
+          }
+        }
+        const stride = segV + 1;
+        for (let iu = 0; iu < segU; iu++) {
+          for (let iv = 0; iv < segV; iv++) {
+            const a = iu * stride + iv;
+            indices.push(a, a + stride, a + 1, a + 1, a + stride, a + stride + 1);
+          }
+        }
+
+        const vao = gl.createVertexArray();
+        gl.bindVertexArray(vao);
+        const vbo = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(0);
+        gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+        const ibo = gl.createBuffer();
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
+        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(indices), gl.STATIC_DRAW);
+        gl.bindVertexArray(null);
+        return { vao, count: indices.length };
+      }
+
+      function buildOralArmsGeometry(armCount = 4, segS = 160, segW = 22) {
+        const verts = [];
+        const armIds = [];
+        const indices = [];
+        let baseVert = 0;
+        const stride = segW + 1;
+
+        for (let a = 0; a < armCount; a++) {
+          for (let is = 0; is <= segS; is++) {
+            const s = is / segS;
+            for (let iw = 0; iw <= segW; iw++) {
+              verts.push(s, (iw / segW) * 2.0 - 1.0);
+              armIds.push(a);
+            }
+          }
+          for (let is = 0; is < segS; is++) {
+            for (let iw = 0; iw < segW; iw++) {
+              const i0 = baseVert + is * stride + iw;
+              indices.push(i0, i0 + stride, i0 + 1, i0 + 1, i0 + stride, i0 + stride + 1);
+            }
+          }
+          baseVert += (segS + 1) * stride;
+        }
+
+        const vao = gl.createVertexArray();
+        gl.bindVertexArray(vao);
+
+        const vboUv = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, vboUv);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(0);
+        gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+        const vboId = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, vboId);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(armIds), gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(1);
+        gl.vertexAttribPointer(1, 1, gl.FLOAT, false, 0, 0);
+
+        const ibo = gl.createBuffer();
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
+        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(indices), gl.STATIC_DRAW);
+        gl.bindVertexArray(null);
+        return { vao, count: indices.length };
+      }
+
+      function buildTentaclesGeometry(tentacleCount = 16, segS = 135) {
+        const uvs = [];
+        const metas = [];
+        const indices = [];
+        let baseVert = 0;
+
+        for (let t = 0; t < tentacleCount; t++) {
+          const theta = (t / tentacleCount) * Math.PI * 2.0 + (t % 2) * 0.06;
+          const seed = ((t * 0.6180339887) % 1.0);
+          const lenScale = 0.84 + 0.34 * seed;
+
+          for (let is = 0; is <= segS; is++) {
+            const s = is / segS;
+            uvs.push(s, -1.0, s, 1.0);
+            metas.push(theta, lenScale, seed, theta, lenScale, seed);
+          }
+
+          for (let is = 0; is < segS; is++) {
+            const i0 = baseVert + is * 2;
+            indices.push(i0, i0 + 1, i0 + 2, i0 + 1, i0 + 3, i0 + 2);
+          }
+          baseVert += (segS + 1) * 2;
+        }
+
+        const vao = gl.createVertexArray();
+        gl.bindVertexArray(vao);
+
+        const vboUv = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, vboUv);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(uvs), gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(0);
+        gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+        const vboMeta = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, vboMeta);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(metas), gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(1);
+        gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 0, 0);
+
+        const ibo = gl.createBuffer();
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
+        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(indices), gl.STATIC_DRAW);
+        gl.bindVertexArray(null);
+        return { vao, count: indices.length };
+      }
+
+      function buildBubblesGeometry(count = 175) {
+        const data = [];
+        let s = 2027;
+        const rand = () => {
+          s = (s * 16807) % 2147483647;
+          return (s - 1) / 2147483646;
+        };
+
+        for (let i = 0; i < count; i++) {
+          const x = rand() * 8.6 - 4.8;
+          const y = (rand() - 0.5) * 4.2;
+          const z = (rand() - 0.5) * 3.2;
+          data.push(x, y, z, rand());
+        }
+
+        const vao = gl.createVertexArray();
+        gl.bindVertexArray(vao);
+        const vbo = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(0);
+        gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0);
+        gl.bindVertexArray(null);
+        return { vao, count };
+      }
+
+      const geoBell      = buildBellGeometry();
+      const geoOral      = buildOralArmsGeometry();
+      const geoTentacles = buildTentaclesGeometry();
+      const geoBubbles   = buildBubblesGeometry();
+      const emptyVao     = gl.createVertexArray();
+
+      // ============================================================
+      // Perceptually-Sorted Monospace ASCII Font Atlas Generator
+      // ============================================================
+      let atlasTex = gl.createTexture();
+      let activeCharsetString = CHARSETS.clean;
+
+      function buildFontAtlas(charsetStr) {
+        const glyphW = 24;
+        const glyphH = 34;
+
+        // Measure exact ink density of every character so luminance mapping is 100% smooth!
+        const measureCanvas = document.createElement('canvas');
+        measureCanvas.width = glyphW;
+        measureCanvas.height = glyphH;
+        const mctx = measureCanvas.getContext('2d', { willReadFrequently: true });
+        const fontSpec = `600 26px "JetBrains Mono", "Fira Code", "Consolas", "DejaVu Sans Mono", monospace`;
+
+        const uniqueChars = Array.from(new Set(charsetStr.split('')));
+        const measured = uniqueChars.map((ch) => {
+          mctx.fillStyle = '#000';
+          mctx.fillRect(0, 0, glyphW, glyphH);
+          mctx.fillStyle = '#fff';
+          mctx.font = fontSpec;
+          mctx.textAlign = 'center';
+          mctx.textBaseline = 'middle';
+          mctx.fillText(ch, glyphW * 0.5, glyphH * 0.54);
+          const img = mctx.getImageData(0, 0, glyphW, glyphH).data;
+          let sum = 0;
+          for (let i = 0; i < img.length; i += 4) sum += img[i];
+          return { ch, density: ch === ' ' ? -1 : sum };
+        });
+
+        measured.sort((a, b) => a.density - b.density);
+        const sortedStr = measured.map(m => m.ch).join('');
+        activeCharsetString = sortedStr;
+
+        const count = sortedStr.length;
+        const off = document.createElement('canvas');
+        off.width = glyphW * count;
+        off.height = glyphH;
+        const ctx = off.getContext('2d');
+
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(0, 0, off.width, off.height);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = fontSpec;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        for (let i = 0; i < count; i++) {
+          ctx.fillText(sortedStr[i], i * glyphW + glyphW * 0.5, glyphH * 0.54);
+        }
+
+        gl.bindTexture(gl.TEXTURE_2D, atlasTex);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, off);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      }
+
+      buildFontAtlas(CHARSETS[state.charset]);
+
+      // ============================================================
+      // Offscreen FBO for 3D Scene
+      // ============================================================
+      const sceneFbo = gl.createFramebuffer();
+      const sceneTex = gl.createTexture();
+      let fboW = 1, fboH = 1;
+
+      function resize() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = Math.max(1, Math.floor(window.innerWidth * dpr));
+        const h = Math.max(1, Math.floor(window.innerHeight * dpr));
+        if (canvas.width !== w || canvas.height !== h) {
+          canvas.width = w;
+          canvas.height = h;
+          fboW = w;
+          fboH = h;
+
+          gl.bindTexture(gl.TEXTURE_2D, sceneTex);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, fboW, fboH, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+          gl.bindFramebuffer(gl.FRAMEBUFFER, sceneFbo);
+          gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, sceneTex, 0);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        }
+      }
+
+      window.addEventListener('resize', resize);
+      resize();
+
+      // ============================================================
+      // Uniform Location Caches
+      // ============================================================
+      const getLocs = (prog, names) => {
+        const out = {};
+        for (const n of names) out[n] = gl.getUniformLocation(prog, n);
+        return out;
+      };
+
+      const uBell     = getLocs(progBell, ['uProj', 'uView', 'uTime', 'uCamPos', 'uLayer']);
+      const uOral     = getLocs(progOral, ['uProj', 'uView', 'uTime', 'uCamPos']);
+      const uTentacle = getLocs(progTentacle, ['uProj', 'uView', 'uTime', 'uCamPos']);
+      const uBubble   = getLocs(progBubble, ['uProj', 'uView', 'uTime', 'uFboHeight']);
+      const uAscii    = getLocs(progAscii, [
+        'uScene', 'uAtlas', 'uResolution', 'uCellSize',
+        'uCharCount', 'uExposure', 'uColorFg', 'uColorDim', 'uColorBg'
+      ]);
+
+      // ============================================================
+      // Render Loop
+      // ============================================================
+      let lastNow = performance.now();
+      let fpsFrames = 0;
+      let fpsAccum = 0;
+      const fpsBadge = document.getElementById('fpsBadge');
+
+      function render(now) {
+        const dt = Math.min((now - lastNow) * 0.001, 0.05);
+        lastNow = now;
+
+        fpsFrames++;
+        fpsAccum += dt;
+        if (fpsAccum >= 0.5) {
+          fpsBadge.textContent = `${Math.round(fpsFrames / fpsAccum)} FPS`;
+          fpsFrames = 0;
+          fpsAccum = 0;
+        }
+
+        if (!state.paused) {
+          state.time += dt * state.speed;
+        }
+
+        state.yaw   += (state.targetYaw - state.yaw) * 0.1;
+        state.pitch += (state.targetPitch - state.pitch) * 0.1;
+        state.zoom  += (state.targetZoom - state.zoom) * 0.1;
+
+        const aspect = canvas.width / canvas.height;
+        const fovRad = 38 * Math.PI / 180;
+        const tanHalfFov = Math.tan(fovRad * 0.5);
+        const proj = mat4Perspective(fovRad, aspect, 0.1, 45.0);
+
+        // Auto-fit camera distance so BOTH the full right bell AND sweeping left tentacles stay framed on any aspect ratio!
+        const halfSpanX = 3.45;
+        const halfSpanY = 1.94;
+        const fitDist = Math.max(halfSpanX / (tanHalfFov * aspect), halfSpanY / tanHalfFov);
+        const distance = fitDist * state.zoom;
+
+        const target = [-0.28, 0.05, 0.0];
+        const cx = target[0] + Math.sin(state.yaw) * Math.cos(state.pitch) * distance;
+        const cy = target[1] + Math.sin(state.pitch) * distance;
+        const cz = target[2] + Math.cos(state.yaw) * Math.cos(state.pitch) * distance;
+        const camPos = [cx, cy, cz];
+        const view = mat4LookAt(camPos, target, [0, 1, 0]);
+
+        // ------------------------------------------------------------
+        // PASS 1: Render 3D Translucent Jellyfish Scene -> sceneFbo
+        // ------------------------------------------------------------
+        gl.bindFramebuffer(gl.FRAMEBUFFER, sceneFbo);
+        gl.viewport(0, 0, fboW, fboH);
+        gl.clearColor(0, 0, 0, 1);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+
+        gl.disable(gl.DEPTH_TEST);
+        gl.disable(gl.CULL_FACE);
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR);
+
+        // 1. Bokeh rings & water particles
+        gl.useProgram(progBubble);
+        gl.uniformMatrix4fv(uBubble.uProj, false, proj);
+        gl.uniformMatrix4fv(uBubble.uView, false, view);
+        gl.uniform1f(uBubble.uTime, state.time);
+        gl.uniform1f(uBubble.uFboHeight, fboH);
+        gl.bindVertexArray(geoBubbles.vao);
+        gl.drawArrays(gl.POINTS, 0, geoBubbles.count);
+
+        // 2. Slender sweeping marginal tentacles
+        gl.useProgram(progTentacle);
+        gl.uniformMatrix4fv(uTentacle.uProj, false, proj);
+        gl.uniformMatrix4fv(uTentacle.uView, false, view);
+        gl.uniform1f(uTentacle.uTime, state.time);
+        gl.uniform3fv(uTentacle.uCamPos, camPos);
+        gl.bindVertexArray(geoTentacles.vao);
+        gl.drawElements(gl.TRIANGLES, geoTentacles.count, gl.UNSIGNED_INT, 0);
+
+        // 3. Frothy ruffled oral arms
+        gl.useProgram(progOral);
+        gl.uniformMatrix4fv(uOral.uProj, false, proj);
+        gl.uniformMatrix4fv(uOral.uView, false, view);
+        gl.uniform1f(uOral.uTime, state.time);
+        gl.uniform3fv(uOral.uCamPos, camPos);
+        gl.bindVertexArray(geoOral.vao);
+        gl.drawElements(gl.TRIANGLES, geoOral.count, gl.UNSIGNED_INT, 0);
+
+        // 4. Inner structure & translucent mottled sea-nettle bell
+        gl.useProgram(progBell);
+        gl.uniformMatrix4fv(uBell.uProj, false, proj);
+        gl.uniformMatrix4fv(uBell.uView, false, view);
+        gl.uniform1f(uBell.uTime, state.time);
+        gl.uniform3fv(uBell.uCamPos, camPos);
+        gl.bindVertexArray(geoBell.vao);
+
+        gl.uniform1f(uBell.uLayer, 1.0);
+        gl.drawElements(gl.TRIANGLES, geoBell.count, gl.UNSIGNED_INT, 0);
+
+        gl.uniform1f(uBell.uLayer, 0.0);
+        gl.drawElements(gl.TRIANGLES, geoBell.count, gl.UNSIGNED_INT, 0);
+
+        // ------------------------------------------------------------
+        // PASS 2: Real-Time High-Density ASCII Post-Process -> Screen
+        // ------------------------------------------------------------
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, canvas.width, canvas.height);
+        gl.disable(gl.BLEND);
+
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const cellW = Math.max(3.5, Math.round(state.cellSize * dpr * 2) / 2);
+        const cellH = Math.max(5.0, Math.round(cellW * 1.42 * 2) / 2);
+        const pal = PALETTES[state.palette];
+
+        gl.useProgram(progAscii);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, sceneTex);
+        gl.uniform1i(uAscii.uScene, 0);
+
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, atlasTex);
+        gl.uniform1i(uAscii.uAtlas, 1);
+
+        gl.uniform2f(uAscii.uResolution, canvas.width, canvas.height);
+        gl.uniform2f(uAscii.uCellSize, cellW, cellH);
+        gl.uniform1f(uAscii.uCharCount, activeCharsetString.length);
+        gl.uniform1f(uAscii.uExposure, state.exposure);
+        gl.uniform3fv(uAscii.uColorFg, pal.fg);
+        gl.uniform3fv(uAscii.uColorDim, pal.dim);
+        gl.uniform3fv(uAscii.uColorBg, pal.bg);
+
+        gl.bindVertexArray(emptyVao);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+        requestAnimationFrame(render);
+      }
+
+      requestAnimationFrame(render);
+
+      // ============================================================
+      // Pointer Orbit & Zoom Controls
+      // ============================================================
+      canvas.addEventListener('pointerdown', (e) => {
+        state.isDragging = true;
+        state.lastX = e.clientX;
+        state.lastY = e.clientY;
+        canvas.setPointerCapture(e.pointerId);
+      });
+
+      canvas.addEventListener('pointermove', (e) => {
+        if (!state.isDragging) return;
+        const dx = e.clientX - state.lastX;
+        const dy = e.clientY - state.lastY;
+        state.lastX = e.clientX;
+        state.lastY = e.clientY;
+
+        state.targetYaw -= dx * 0.0065;
+        state.targetPitch = Math.max(-1.15, Math.min(1.15, state.targetPitch + dy * 0.0065));
+      });
+
+      const endDrag = () => { state.isDragging = false; };
+      canvas.addEventListener('pointerup', endDrag);
+      canvas.addEventListener('pointercancel', endDrag);
+
+      canvas.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        state.targetZoom = Math.max(0.55, Math.min(2.0, state.targetZoom + e.deltaY * 0.0008));
+      }, { passive: false });
+
+      // ============================================================
+      // UI Controls & Plain-Text ASCII Export
+      // ============================================================
+      const panel = document.getElementById('panel');
+      const btnToggle = document.getElementById('btnToggle');
+      const btnPause = document.getElementById('btnPause');
+      const btnReset = document.getElementById('btnReset');
+      const btnCopy = document.getElementById('btnCopy');
+      const toast = document.getElementById('toast');
+
+      const showToast = (msg) => {
+        toast.textContent = msg;
+        toast.classList.add('show');
+        clearTimeout(showToast._tid);
+        showToast._tid = setTimeout(() => toast.classList.remove('show'), 2100);
+      };
+
+      const togglePanel = () => panel.classList.toggle('hidden');
+      const togglePause = () => {
+        state.paused = !state.paused;
+        btnPause.textContent = state.paused ? 'Play' : 'Pause';
+      };
+
+      btnToggle.addEventListener('click', togglePanel);
+      btnPause.addEventListener('click', togglePause);
+
+      btnReset.addEventListener('click', () => {
+        state.targetYaw = 0.05;
+        state.targetPitch = -0.04;
+        state.targetZoom = 1.0;
+      });
+
+      btnCopy.addEventListener('click', async () => {
+        const cols = 128;
+        const rows = Math.round(cols * (fboH / fboW) * 0.54);
+        const pixels = new Uint8Array(fboW * fboH * 4);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, sceneFbo);
+        gl.readPixels(0, 0, fboW, fboH, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+
+        const chars = activeCharsetString;
+        let out = '';
+        for (let r = 0; r < rows; r++) {
+          const py = Math.floor((1 - (r + 0.5) / rows) * (fboH - 1));
+          let line = '';
+          for (let c = 0; c < cols; c++) {
+            const px = Math.floor(((c + 0.5) / cols) * (fboW - 1));
+            const raw = pixels[(py * fboW + px) * 4] / 255;
+            let lum = Math.max(0, raw - 0.024) / 0.976;
+            lum = Math.min(1, Math.pow(lum, 0.88) * state.exposure);
+            const idx = Math.min(chars.length - 1, Math.floor(lum * (chars.length - 1)));
+            line += lum < 0.025 ? ' ' : chars[idx];
+          }
+          out += line + '\n';
+        }
+        try {
+          await navigator.clipboard.writeText(out);
+          showToast(`Copied ${cols}×${rows} ASCII text frame`);
+        } catch {
+          showToast('Clipboard blocked by browser permissions');
+        }
+      });
+
+      const cellSlider = document.getElementById('cellSize');
+      const cellVal = document.getElementById('cellVal');
+      cellSlider.addEventListener('input', () => {
+        state.cellSize = parseFloat(cellSlider.value);
+        cellVal.textContent = `${state.cellSize.toFixed(1)} px`;
+      });
+
+      const speedSlider = document.getElementById('speed');
+      const speedVal = document.getElementById('speedVal');
+      speedSlider.addEventListener('input', () => {
+        state.speed = parseFloat(speedSlider.value);
+        speedVal.textContent = `${state.speed.toFixed(1)}x`;
+      });
+
+      const expSlider = document.getElementById('exposure');
+      const expVal = document.getElementById('expVal');
+      expSlider.addEventListener('input', () => {
+        state.exposure = parseFloat(expSlider.value);
+        expVal.textContent = state.exposure.toFixed(2);
+      });
+
+      document.getElementById('charsetGroup').addEventListener('click', (e) => {
+        const btn = e.target.closest('.chip');
+        if (!btn) return;
+        document.querySelectorAll('#charsetGroup .chip').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.charset = btn.dataset.charset;
+        buildFontAtlas(CHARSETS[state.charset]);
+      });
+
+      document.getElementById('paletteGroup').addEventListener('click', (e) => {
+        const btn = e.target.closest('.chip');
+        if (!btn) return;
+        document.querySelectorAll('#paletteGroup .chip').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.palette = btn.dataset.palette;
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'Space') {
+          e.preventDefault();
+          togglePause();
+        } else if (e.key === 'h' || e.key === 'H') {
+          togglePanel();
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
